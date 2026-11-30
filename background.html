@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <title>הקפאת לימוד - רקע</title>
+  <!--
+    זהו entrypoint נפרד וקליל לרקע (contributes.background.entrypoint), בלי CSS/DOM/UI -
+    בהתאם להמלצת ה-SDK, כדי לא לשלם את עלות טעינת ה-UI המלא בכל עליית אוצריא.
+    הוא עולה פעם אחת אחרי עליית אוצריא (contributes.startup.activationEvents: ["app.startup"])
+    ובודק אם יש לימוד מוקפא שממתין לחזרה. פריט תפריט ההקשר "הקפא לימוד"
+    נרשם דקלרטיבית במניפסט (contributes.startup.contextMenuItems) ואינו תלוי במופע הזה.
+  -->
+</head>
+<body>
+  <script>
+    const STORAGE_KEY = 'smart_bookmark_data';
+
+    function formatFriendlyDate(isoString) {
+      if (!isoString) return '';
+      const date = new Date(isoString);
+      const today = new Date();
+      const isToday = date.getDate() === today.getDate() &&
+                      date.getMonth() === today.getMonth() &&
+                      date.getFullYear() === today.getFullYear();
+      const timeStr = date.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
+      return isToday ? `היום בשעה ${timeStr}` : `${date.toLocaleDateString('he-IL')} בשעה ${timeStr}`;
+    }
+
+    function getDisplayText(loc) {
+      if (!loc) return 'מיקום לא ידוע';
+      const title = loc.bookTitle || '';
+      const ref = loc.ref || '';
+      if (!title && !ref) return 'מיקום לא ידוע';
+      if (!title) return ref;
+      if (!ref) return title;
+      return ref.includes(title) ? ref : `${title} | ${ref}`;
+    }
+
+    // --- תזכורת "חזרה מהקפאת לימוד" בעליית אוצריא ---
+    // פריט תפריט ההקשר "הקפא לימוד" נרשם כעת דקלרטיבית במניפסט
+    // (contributes.startup.contextMenuItems) — כך אוצריא רושמת אותו בעלייה
+    // בלי להרים מנוע WebView, והוא זמין בתפריט הימני גם אם הרשאת
+    // app.run_on_startup לא אושרה או שמופע הרקע לא עלה. כאן נשאר רק
+    // הטיפול בתזכורת החזרה ללימוד המוקפא.
+    async function checkFrozenLearning() {
+      const storageRes = await Otzaria.call('storage.get', { key: STORAGE_KEY });
+      const savedData = storageRes.success ? storageRes.data : null;
+      if (!savedData || savedData.status !== 'saved') return;
+
+      const timeStr = formatFriendlyDate(savedData.timestamp);
+      const locationText = getDisplayText(savedData.location);
+
+      // ui.showConfirm מוצג מעל המסך הראשי גם כשהוא נקרא ממופע רקע.
+      const confirmRes = await Otzaria.call('ui.showConfirm', {
+        title: 'חזרה מהקפאת לימוד',
+        content: `נשמר: ${timeStr}\n\nחשבת אז:\n"${savedData.text}"\n\nהאם לחזור למקום שהיית? [ ${locationText} ]`
+      });
+
+      if (confirmRes.success && confirmRes.data && confirmRes.data.confirmed) {
+        // הניווט כאן הוא תוצאה ישירה של אישור מפורש של המשתמש בדיאלוג,
+        // ולכן אינו "ניווט בלתי צפוי" - זו בדיוק הפעולה שהמשתמש ביקש.
+        await Otzaria.call('reader.openBook', {
+          bookId: savedData.location.bookId,
+          index: savedData.location.index
+        });
+        await Otzaria.call('navigation.goTo', { target: 'reading' });
+        await Otzaria.call('storage.remove', { key: STORAGE_KEY });
+      }
+    }
+
+    Otzaria.on('plugin.boot', async (payload) => {
+      if (payload.app.runMode !== 'background') return; // ליתר ביטחון, לא אמור לקרות ב-entrypoint הזה
+
+      await checkFrozenLearning();
+
+      // עבודה חד-פעמית שהסתיימה - מכבה את מופע הרקע מיד במקום להמתין
+      // לטיימר חוסר-הפעילות של כ-3 דקות (זמין מ-0.9.97).
+      try {
+        await Otzaria.call('plugin.backgroundDone');
+      } catch (e) { /* לא קריטי אם נכשל */ }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "id": "smart_bookmark_freeze",
+  "name": "הקפאת לימוד",
+  "version": "1.2.0",
+  "description": "מקפיא את הלימוד בלחיצה ימנית, שומר את המיקום והמחשבות שלך, ומזכיר לך לחזור אליהן כשפותחים את אוצריא מחדש.",
+  "author": "lodbig",
+  "entrypoint": "index.html",
+  "minAppVersion": "0.9.97",
+  "sdkVersion": "1.x",
+  "stability": "beta",
+  "permissions": [
+    "plugin.storage.read",
+    "plugin.storage.write",
+    "ui.feedback",
+    "reader.open",
+    "reader.context_menu",
+    "navigation.write",
+    "events.subscribe:theme.changed",
+    "app.run_on_startup",
+    "app.startup_contributions"
+  ],
+  "contributes": {
+    "toolTab": {
+      "title": "הקפאת לימוד",
+      "order": 200,
+      "defaultPinned": true,
+      "iconName": "bookmark_24_regular"
+    },
+    "background": {
+      "entrypoint": "background.html"
+    },
+    "startup": {
+      "contextMenuItems": [
+        {
+          "id": "freeze-learning",
+          "label": "הקפא לימוד",
+          "icon": "bookmark_24_regular",
+          "openPlugin": true
+        }
+      ],
+      "activationEvents": ["app.startup"]
+    }
+  }
+}
